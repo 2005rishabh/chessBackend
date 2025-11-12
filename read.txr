@@ -1,0 +1,153 @@
+## ⚙️ **Overall Workflow**
+
+### **1. Server Initialization**
+
+* `app.js` starts an **Express** server.
+* **MongoDB** connects via Mongoose (`mongodb://localhost:27017/chess-app`).
+* Middleware like `cors`, `express.json`, and cookie handling are loaded.
+* `Socket.IO` is initialized for real-time communication.
+
+---
+
+### **2. User Authentication Flow**
+ 
+**Files:**
+`models/User.js`, `middleware/auth.js`, `views/login.ejs`, `views/signup.ejs`, `public/javascripts/auth.js`
+
+#### Steps:
+
+1. **Signup (`/api/signup`):**
+
+   * User enters username + password.
+   * Password is **hashed** with bcrypt.
+   * User data saved to MongoDB.
+   * Server creates a **JWT token** and stores it as an **HTTP-only cookie** (`token`).
+
+2. **Login (`/api/login`):**
+
+   * User submits credentials.
+   * Server verifies username + hashed password.
+   * JWT signed and returned in cookie.
+   * Cookie is read on next request to verify authentication.
+
+3. **Protected Routes (`middleware/auth.js`):**
+
+   * When the user accesses `/` or `/profile`, the middleware:
+
+     * Reads the `token` cookie.
+     * Verifies it with `JWT_SECRET`.
+     * Loads the user from MongoDB.
+     * Attaches user info to `req.user`.
+
+4. **Logout (`/logout`):**
+
+   * Clears the token cookie, ending session.
+
+---
+
+### **3. Frontend Rendering**
+
+**Files:**
+`views/index.ejs`, `views/login.ejs`, `views/signup.ejs`, `views/profile.ejs`
+
+* The backend renders EJS pages dynamically:
+
+  * If `req.user` exists → show game.
+  * If not logged in → redirect to login.
+* Client-side JS in `auth.js` manages form submissions (login/signup).
+
+---
+
+### **4. Real-Time Gameplay**
+
+**Files:**
+`app.js`, `public/javascripts/chessgame.js`
+
+#### Step-by-Step:
+
+1. **Player Connection:**
+
+   * When a user visits `/`, the **Socket.IO connection** is created.
+   * Server assigns roles:
+
+     * First player → White
+     * Second player → Black
+     * Others → Spectators
+   * Each connection triggers a “boardState” event to update the game for all users.
+
+2. **Game State Management:**
+
+   * `chess.js` (server-side library) keeps track of the game board using **FEN (Forsyth–Edwards Notation)**.
+   * Example:
+
+     ```js
+     const { Chess } = require("chess.js");
+     const game = new Chess();
+     ```
+
+3. **Making a Move:**
+
+   * The player drags a piece on the frontend board (`chessgame.js`).
+   * Client emits:
+
+     ```js
+     socket.emit("move", { from: "e2", to: "e4" });
+     ```
+   * Server validates:
+
+     ```js
+     if (game.move({ from, to })) io.emit("boardState", game.fen());
+     else socket.emit("invalidMove");
+     ```
+   * If valid, the move updates globally for all clients.
+
+4. **Board Update:**
+
+   * All connected clients listen for `boardState` and re-render the board visually.
+
+---
+
+### **5. Data Persistence**
+
+**File:**
+`models/User.js`, `data/users.json`
+
+* User credentials stored in MongoDB.
+* Game state is **not persisted** (resets when server restarts).
+* Future improvement: Save ongoing games to MongoDB to allow resume.
+
+---
+
+### **6. Summary Diagram**
+
+```
++-------------------------------+
+|           CLIENT              |
+| (EJS + JS + Socket.IO client) |
++---------------+---------------+
+                |
+       WebSocket (move event)
+                ↓
++---------------+---------------+
+|         EXPRESS SERVER        |
+| - Auth (JWT)                  |
+| - Socket.IO Server            |
+| - chess.js Validation         |
++---------------+---------------+
+                |
+         MongoDB Database
+   (Users, Auth, Optional Game Data)
+```
+
+---
+
+### **✅ Simplified Explanation for Evaluation**
+
+> “The workflow starts when users log in or sign up. Once authenticated through JWT cookies, they access the chess game.
+> Socket.IO establishes a real-time channel between all connected players. The backend uses chess.js to validate moves before broadcasting them to every client.
+> The frontend updates instantly for everyone, maintaining a synchronized board.
+> User accounts are stored in MongoDB, ensuring secure authentication, while the chess logic runs on the server for fairness.”
+
+---
+
+Would you like a **diagram (flowchart image)** showing this flow step by step for your evaluation presentation?
